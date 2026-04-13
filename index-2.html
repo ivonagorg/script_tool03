@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scriptboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --black: #0f0f0f;
+  --white: #f5f2ee;
+  --yellow: #c9a227;
+  --yellow-dark: #8a6d10;
+  --yellow-pale: #f5ecc8;
+  --gray: #2a2a2a;
+  --gray-mid: #666;
+  --gray-light: #ccc8bc;
+  --border: 1px solid rgba(15,15,15,0.18);
+  --border-dark: 1px solid rgba(15,15,15,0.45);
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--white); font-family: 'DM Mono', monospace; color: var(--black); }
+
+[contenteditable] { outline: none; cursor: text; }
+[contenteditable]:hover { background: rgba(201,162,39,0.06); }
+[contenteditable]:focus { background: rgba(201,162,39,0.1); box-shadow: inset 0 0 0 1px var(--yellow); }
+[contenteditable]:empty:before { content: attr(data-placeholder); color: var(--gray-light); pointer-events: none; font-style: italic; }
+
+.app { display: flex; flex-direction: column; height: 100vh; }
+
+/* TOPBAR */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 13px 24px; border-bottom: 1px solid rgba(255,255,255,0.1);
+  background: var(--black); flex-shrink: 0;
+}
+.topbar-title { font-family: 'Cormorant Garamond', serif; font-size: 20px; color: var(--white); letter-spacing: 0.04em; user-select: none; }
+.topbar-title span { color: var(--yellow); font-style: italic; }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+.btn-top { background: transparent; border: 1px solid rgba(255,255,255,0.25); color: rgba(255,255,255,0.75); font-family: 'DM Mono', monospace; font-size: 10px; padding: 6px 14px; cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; transition: all 0.15s; }
+.btn-top:hover { border-color: var(--yellow); color: var(--yellow); }
+.btn-top.accent { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
+.btn-top.accent:hover { background: var(--yellow-dark); color: var(--white); border-color: var(--yellow-dark); }
+
+/* MAIN */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* BOARD */
+.board { display: flex; flex: 1; overflow-x: auto; padding: 20px; gap: 16px; align-items: flex-start; }
+.board::-webkit-scrollbar { height: 6px; }
+.board::-webkit-scrollbar-track { background: transparent; }
+.board::-webkit-scrollbar-thumb { background: var(--gray-light); }
+
+/* ACT COLUMN */
+.act-col { flex-shrink: 0; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+
+.act-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; background: var(--black);
+}
+.act-label {
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--white);
+  font-weight: 500; flex: 1;
+}
+.act-label[contenteditable]:hover { background: rgba(255,255,255,0.08); }
+.act-label[contenteditable]:focus { background: rgba(255,255,255,0.12); box-shadow: inset 0 0 0 1px var(--yellow); }
+.act-header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.act-count { font-size: 10px; color: var(--yellow); }
+.btn-del-act { background: transparent; border: none; color: rgba(255,255,255,0.3); font-size: 13px; cursor: pointer; padding: 0; line-height: 1; transition: color 0.12s; }
+.btn-del-act:hover { color: #e05555; }
+
+/* SCENE CARD */
+.scene-card {
+  background: var(--white); border: var(--border-dark);
+  padding: 13px; cursor: pointer; position: relative;
+  transition: transform 0.12s, box-shadow 0.12s;
+  user-select: none;
+}
+.scene-card:hover { transform: translateY(-2px); box-shadow: 3px 3px 0 var(--yellow); }
+.scene-card.dragging { opacity: 0.35; transform: scale(0.97); }
+.scene-card.drag-over { border: 1.5px dashed var(--yellow); background: var(--yellow-pale); }
+.btn-del-scene { display: none; position: absolute; top: 8px; right: 8px; background: transparent; border: none; color: var(--gray-light); font-size: 13px; cursor: pointer; padding: 0; line-height: 1; transition: color 0.12s; z-index: 2; }
+.btn-del-scene:hover { color: #e05555; }
+.scene-card:hover .btn-del-scene { display: block; }
+
+.scene-num { font-size: 9px; color: var(--yellow-dark); letter-spacing: 0.1em; margin-bottom: 5px; text-transform: uppercase; }
+.scene-title-card { font-family: 'Cormorant Garamond', serif; font-size: 14px; font-weight: 600; color: var(--black); margin-bottom: 7px; line-height: 1.3; }
+.scene-excerpt { font-size: 10px; color: var(--gray-mid); line-height: 1.65; margin-bottom: 11px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; pointer-events: none; }
+.scene-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 11px; }
+.tag { font-size: 9px; padding: 2px 8px; letter-spacing: 0.07em; text-transform: uppercase; line-height: 1.6; }
+.tag-loc { background: var(--yellow-pale); color: var(--yellow-dark); border: 1px solid rgba(201,162,39,0.4); }
+.tag-draft { background: transparent; color: var(--gray-mid); border: 1px solid var(--gray-light); }
+.tag-review { background: #fff8e6; color: #7a5c00; border: 1px solid #c9a227; }
+.tag-locked { background: var(--black); color: var(--white); border: 1px solid var(--black); }
+
+.scene-footer { border-top: var(--border); padding-top: 9px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.scene-chars-label { font-size: 9px; color: var(--gray-mid); letter-spacing: 0.04em; max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.footer-btns { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.btn-breakdown { background: transparent; border: none; font-family: 'DM Mono', monospace; font-size: 9px; color: var(--yellow-dark); cursor: pointer; letter-spacing: 0.07em; padding: 0; text-transform: uppercase; }
+.btn-breakdown:hover { color: var(--yellow); text-decoration: underline; }
+.btn-ai { background: var(--black); color: var(--yellow); border: none; font-family: 'DM Mono', monospace; font-size: 9px; padding: 4px 9px; cursor: pointer; letter-spacing: 0.07em; text-transform: uppercase; transition: all 0.15s; }
+.btn-ai:hover { background: var(--yellow); color: var(--black); }
+
+/* AI MODAL */
+.ai-modal { background: var(--white); border: 1px solid var(--black); width: 100%; max-width: 560px; }
+.ai-modal-header { background: var(--black); padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; }
+.ai-modal-title { font-family: 'Cormorant Garamond', serif; font-size: 16px; color: var(--white); font-style: italic; }
+.ai-modal-subtitle { font-size: 9px; color: var(--yellow); letter-spacing: 0.08em; text-transform: uppercase; margin-top: 2px; }
+.ai-modal-body { padding: 18px; }
+.ai-prompt-label { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray-mid); margin-bottom: 7px; }
+.ai-prompt-select { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.ai-type-btn { font-family: 'DM Mono', monospace; font-size: 9px; padding: 4px 11px; border: 1px solid var(--gray-light); background: transparent; color: var(--gray-mid); cursor: pointer; letter-spacing: 0.06em; text-transform: uppercase; transition: all 0.12s; }
+.ai-type-btn:hover { border-color: var(--yellow); color: var(--yellow-dark); }
+.ai-type-btn.selected { border-color: var(--black); background: var(--black); color: var(--yellow); }
+.ai-context-field { width: 100%; font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1.7; padding: 10px 12px; border: 1px solid var(--gray-light); background: var(--white); color: var(--black); resize: none; outline: none; margin-bottom: 12px; transition: border-color 0.12s; }
+.ai-context-field:focus { border-color: var(--yellow); }
+.ai-modal-footer { border-top: var(--border); padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ai-result { padding: 14px; border: 1px solid var(--yellow); background: var(--yellow-pale); font-size: 11px; line-height: 1.8; color: var(--black); white-space: pre-wrap; margin: 0 18px 16px; display: none; max-height: 220px; overflow-y: auto; }
+.ai-result.visible { display: block; }
+.ai-result-actions { display: flex; gap: 8px; margin: 0 18px 14px; display: none; }
+.ai-result-actions.visible { display: flex; }
+.btn-use-idea { background: var(--yellow); color: var(--black); border: none; font-family: 'DM Mono', monospace; font-size: 9px; padding: 6px 14px; cursor: pointer; letter-spacing: 0.07em; text-transform: uppercase; }
+.btn-use-idea:hover { background: var(--yellow-dark); color: var(--white); }
+.btn-regen { background: transparent; border: 1px solid var(--gray-light); color: var(--gray-mid); font-family: 'DM Mono', monospace; font-size: 9px; padding: 6px 14px; cursor: pointer; letter-spacing: 0.07em; text-transform: uppercase; }
+.btn-regen:hover { border-color: var(--black); color: var(--black); }
+.ai-thinking { display: none; align-items: center; gap: 8px; padding: 14px 18px; font-size: 10px; color: var(--gray-mid); font-style: italic; }
+.ai-thinking.visible { display: flex; }
+.ai-dot { width: 5px; height: 5px; background: var(--yellow); border-radius: 50%; animation: pulse 1.2s ease-in-out infinite; }
+.ai-dot:nth-child(2) { animation-delay: 0.2s; }
+.ai-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pulse { 0%,80%,100% { opacity: 0.2; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1); } }
+
+.add-scene { border: 1px dashed var(--gray-light); padding: 10px; text-align: center; cursor: pointer; font-size: 10px; color: var(--gray-light); letter-spacing: 0.07em; text-transform: uppercase; transition: all 0.15s; }
+.add-scene:hover { border-color: var(--yellow); color: var(--yellow); background: var(--yellow-pale); }
+
+.drop-above { box-shadow: 0 -3px 0 0 var(--yellow) !important; }
+.drop-below { box-shadow: 0 3px 0 0 var(--yellow) !important; }
+.act-col.drop-target { background: rgba(201,162,39,0.06); }
+
+/* SIDEBAR */
+.sidebar { width: 0; overflow: hidden; border-left: var(--border-dark); transition: width 0.25s ease; background: var(--white); flex-shrink: 0; }
+.sidebar.open { width: 230px; }
+.sidebar-inner { width: 230px; padding: 18px; }
+.sidebar-title { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--black); margin-bottom: 14px; padding-bottom: 9px; border-bottom: var(--border-dark); }
+.char-list { display: flex; flex-direction: column; gap: 7px; }
+.char-item { padding: 9px 10px; border: var(--border); cursor: pointer; display: flex; align-items: center; gap: 9px; transition: all 0.12s; }
+.char-item:hover { border-color: var(--yellow); background: var(--yellow-pale); }
+.char-avatar { width: 28px; height: 28px; background: var(--black); display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--white); flex-shrink: 0; font-family: 'Cormorant Garamond', serif; font-weight: 600; }
+.char-info { flex: 1; min-width: 0; }
+.char-name-list { font-size: 11px; color: var(--black); }
+.char-role-list { font-size: 9px; color: var(--gray-mid); }
+.add-char-btn { margin-top: 10px; border: 1px dashed var(--gray-light); padding: 9px; text-align: center; cursor: pointer; font-size: 9px; color: var(--gray-light); letter-spacing: 0.07em; text-transform: uppercase; transition: all 0.15s; }
+.add-char-btn:hover { border-color: var(--yellow); color: var(--yellow); }
+
+/* OVERLAY */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(15,15,15,0.72); z-index: 200; align-items: center; justify-content: center; padding: 20px; }
+.overlay.open { display: flex; }
+
+/* SCENE EDITOR */
+.scene-modal { background: var(--white); border: 1px solid var(--black); width: 100%; max-width: 900px; height: 90vh; max-height: 640px; display: flex; flex-direction: column; }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; padding: 13px 18px; border-bottom: var(--border-dark); background: var(--black); gap: 12px; }
+.modal-title-group { flex: 1; min-width: 0; }
+.modal-scene-title { font-family: 'Cormorant Garamond', serif; font-size: 17px; color: var(--white); line-height: 1.3; }
+.modal-scene-title[contenteditable]:hover { background: rgba(255,255,255,0.08); }
+.modal-scene-title[contenteditable]:focus { background: rgba(255,255,255,0.12); box-shadow: inset 0 0 0 1px var(--yellow); }
+.modal-meta { font-size: 10px; color: var(--yellow); letter-spacing: 0.07em; margin-top: 3px; }
+.modal-meta[contenteditable]:hover { background: rgba(255,200,50,0.15); }
+.modal-meta[contenteditable]:focus { background: rgba(255,200,50,0.2); box-shadow: inset 0 0 0 1px var(--yellow); }
+.btn-close { background: transparent; border: none; font-size: 18px; color: rgba(255,255,255,0.6); cursor: pointer; padding: 2px 0 0; line-height: 1; flex-shrink: 0; }
+.btn-close:hover { color: var(--yellow); }
+
+.status-bar { display: flex; gap: 6px; padding: 8px 18px; border-bottom: var(--border); align-items: center; }
+.status-label { font-size: 9px; color: var(--gray-mid); letter-spacing: 0.09em; text-transform: uppercase; margin-right: 4px; }
+.status-btn { font-family: 'DM Mono', monospace; font-size: 9px; padding: 3px 10px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.07em; background: transparent; color: var(--gray-mid); border: 1px solid var(--gray-light); transition: all 0.12s; }
+.status-btn:hover { border-color: var(--yellow); color: var(--yellow-dark); }
+.status-btn.s-draft { color: var(--gray-mid); border-color: var(--gray-light); }
+.status-btn.s-review.active { border-color: var(--yellow); color: #7a5c00; background: #fff8e6; }
+.status-btn.s-locked.active { border-color: var(--black); color: var(--white); background: var(--black); }
+.status-btn.s-draft.active { border-color: var(--gray-mid); color: var(--gray-mid); }
+
+.modal-body { display: flex; flex: 1; overflow: hidden; }
+
+.script-pane { flex: 1; display: flex; flex-direction: column; border-right: var(--border-dark); min-width: 0; }
+.pane-label { font-size: 9px; letter-spacing: 0.11em; text-transform: uppercase; color: var(--gray-mid); padding: 8px 15px 7px; border-bottom: var(--border); background: rgba(15,15,15,0.03); }
+.script-area { flex: 1; padding: 16px; font-family: 'DM Mono', monospace; font-size: 11px; line-height: 1.9; color: var(--black); overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+.script-area::-webkit-scrollbar { width: 4px; }
+.script-area::-webkit-scrollbar-thumb { background: var(--gray-light); }
+
+.board-pane { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; }
+.board-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; overflow-y: auto; align-content: start; }
+.board-slot { aspect-ratio: 4/3; border: 1px dashed var(--gray-light); display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; overflow: hidden; transition: border-color 0.12s; }
+.board-slot:hover { border-color: var(--yellow); }
+.board-slot img { width: 100%; height: 100%; object-fit: cover; }
+.board-slot .slot-plus { font-size: 9px; color: var(--gray-light); letter-spacing: 0.06em; text-align: center; line-height: 1.8; pointer-events: none; }
+.board-slot input[type=file] { display: none; }
+.board-slot .remove-img { display: none; position: absolute; top: 4px; right: 4px; background: var(--black); color: var(--white); border: none; font-size: 10px; width: 18px; height: 18px; cursor: pointer; align-items: center; justify-content: center; }
+.board-slot:hover .remove-img { display: flex; }
+
+.modal-footer { border-top: var(--border-dark); padding: 9px 18px; display: flex; align-items: center; gap: 12px; }
+.notes-field { flex: 1; font-family: 'DM Mono', monospace; font-size: 10px; color: var(--gray-mid); line-height: 1.5; }
+.notes-field[contenteditable]:hover { background: rgba(201,162,39,0.06); }
+.notes-field[contenteditable]:focus { background: rgba(201,162,39,0.1); box-shadow: inset 0 0 0 1px var(--yellow); }
+.btn-save { background: var(--yellow); color: var(--black); border: none; font-family: 'DM Mono', monospace; font-size: 10px; padding: 7px 16px; cursor: pointer; letter-spacing: 0.07em; text-transform: uppercase; flex-shrink: 0; transition: all 0.15s; }
+.btn-save:hover { background: var(--yellow-dark); color: var(--white); }
+
+/* CHARACTER MODAL */
+.char-modal { background: var(--white); border: 1px solid var(--black); width: 100%; max-width: 380px; }
+.char-modal-header { background: var(--black); padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; }
+.char-modal-name { font-family: 'Cormorant Garamond', serif; font-size: 22px; color: var(--white); font-style: italic; }
+.char-modal-body { padding: 18px; }
+.char-field { margin-bottom: 14px; }
+.char-field-label { font-size: 9px; letter-spacing: 0.11em; text-transform: uppercase; color: var(--yellow-dark); margin-bottom: 5px; }
+.char-field-val { font-size: 11px; color: var(--black); line-height: 1.75; min-height: 18px; }
+.char-arc-box { background: var(--yellow-pale); border-left: 3px solid var(--yellow); padding: 9px 12px; font-size: 10px; color: var(--gray); line-height: 1.75; font-style: italic; min-height: 40px; }
+.char-modal-footer { border-top: var(--border); padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; }
+.btn-del-char { background: transparent; border: 1px solid rgba(200,50,50,0.3); color: #c23232; font-family: 'DM Mono', monospace; font-size: 9px; padding: 4px 10px; cursor: pointer; letter-spacing: 0.06em; text-transform: uppercase; }
+.btn-del-char:hover { background: #c23232; color: var(--white); border-color: #c23232; }
+
+/* BREAKDOWN MODAL */
+.breakdown-modal { background: var(--white); border: 1px solid var(--black); width: 100%; max-width: 440px; }
+.breakdown-header { background: var(--black); padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+.breakdown-title-text { font-size: 11px; color: var(--white); letter-spacing: 0.08em; text-transform: uppercase; }
+.breakdown-body { padding: 0; }
+.bd-row { display: grid; grid-template-columns: 90px 1fr; border-bottom: var(--border); }
+.bd-row:last-child { border-bottom: none; }
+.bd-key { font-size: 9px; color: var(--gray-mid); letter-spacing: 0.08em; text-transform: uppercase; padding: 11px 12px; border-right: var(--border); background: rgba(15,15,15,0.03); display: flex; align-items: flex-start; padding-top: 13px; }
+.bd-val { font-size: 11px; color: var(--black); line-height: 1.65; padding: 10px 13px; min-height: 36px; }
+.bd-val[contenteditable]:hover { background: rgba(201,162,39,0.06); }
+.bd-val[contenteditable]:focus { background: rgba(201,162,39,0.1); }
+.ref-link { color: var(--yellow-dark); word-break: break-all; }
+
+/* DELETE CONFIRM */
+.confirm-box { background: var(--white); border: 1px solid var(--black); padding: 24px; width: 300px; text-align: center; }
+.confirm-msg { font-family: 'Cormorant Garamond', serif; font-size: 16px; margin-bottom: 18px; }
+.confirm-btns { display: flex; gap: 10px; justify-content: center; }
+.btn-confirm-yes { background: var(--black); color: var(--white); border: none; font-family: 'DM Mono', monospace; font-size: 10px; padding: 8px 18px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.07em; }
+.btn-confirm-no { background: transparent; border: 1px solid var(--gray-light); color: var(--gray-mid); font-family: 'DM Mono', monospace; font-size: 10px; padding: 8px 18px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.07em; }
+
+/* SCROLLBARS */
+*::-webkit-scrollbar { width: 4px; height: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--gray-light); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="topbar">
+    <div class="topbar-title">script<span>board</span></div>
+    <div class="topbar-actions">
+      <button class="btn-top" onclick="toggleSidebar()">Characters</button>
+      <button class="btn-top accent" onclick="addAct()">+ Add Act</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="board" id="board"></div>
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-inner">
+        <div class="sidebar-title">Characters</div>
+        <div class="char-list" id="charList"></div>
+        <div class="add-char-btn" onclick="addCharacter()">+ add character</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scene Editor Overlay -->
+<div class="overlay" id="sceneOverlay" onclick="handleOverlayClick(event,'sceneOverlay')">
+  <div class="scene-modal">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <div class="modal-scene-title" id="editorTitle" contenteditable="true" data-placeholder="Scene title..."></div>
+        <div class="modal-meta" id="editorMeta" contenteditable="true" data-placeholder="ACT / Location / Time..."></div>
+      </div>
+      <button class="btn-close" onclick="closeOverlay('sceneOverlay')">✕</button>
+    </div>
+    <div class="status-bar">
+      <span class="status-label">Status</span>
+      <button class="status-btn s-draft active" onclick="setStatus('draft')">Draft</button>
+      <button class="status-btn s-review" onclick="setStatus('review')">In Review</button>
+      <button class="status-btn s-locked" onclick="setStatus('locked')">Locked</button>
+    </div>
+    <div class="modal-body">
+      <div class="script-pane">
+        <div class="pane-label">Script</div>
+        <div class="script-area" id="scriptArea" contenteditable="true" data-placeholder="Write your scene here..."></div>
+      </div>
+      <div class="board-pane">
+        <div class="pane-label">Storyboard panels</div>
+        <div class="board-grid" id="boardGrid"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <div class="notes-field" id="editorNotes" contenteditable="true" data-placeholder="Production notes, references, questions..."></div>
+      <button class="btn-save" onclick="saveScene()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Character Modal Overlay -->
+<div class="overlay" id="charOverlay" onclick="handleOverlayClick(event,'charOverlay')">
+  <div class="char-modal">
+    <div class="char-modal-header">
+      <div class="char-modal-name" id="charModalName" contenteditable="true" data-placeholder="Character name..."></div>
+      <button class="btn-close" onclick="closeOverlay('charOverlay')">✕</button>
+    </div>
+    <div class="char-modal-body">
+      <div class="char-field">
+        <div class="char-field-label">Role</div>
+        <div class="char-field-val" id="charModalRole" contenteditable="true" data-placeholder="e.g. Protagonist, Antagonist..."></div>
+      </div>
+      <div class="char-field">
+        <div class="char-field-label">Age</div>
+        <div class="char-field-val" id="charModalAge" contenteditable="true" data-placeholder="Age or description..."></div>
+      </div>
+      <div class="char-field">
+        <div class="char-field-label">Appearance</div>
+        <div class="char-field-val" id="charModalAppearance" contenteditable="true" data-placeholder="Physical description, mannerisms..."></div>
+      </div>
+      <div class="char-field">
+        <div class="char-field-label">Arc</div>
+        <div class="char-arc-box" id="charModalArc" contenteditable="true" data-placeholder="Character arc and inner journey..."></div>
+      </div>
+      <div class="char-field">
+        <div class="char-field-label">First appearance</div>
+        <div class="char-field-val" id="charModalFirst" contenteditable="true" data-placeholder="Scene number..."></div>
+      </div>
+      <div class="char-field">
+        <div class="char-field-label">Scenes</div>
+        <div class="char-field-val" id="charModalScenes" contenteditable="true" data-placeholder="e.g. 01, 03, 05..."></div>
+      </div>
+    </div>
+    <div class="char-modal-footer">
+      <button class="btn-del-char" onclick="deleteCharacter()">Delete character</button>
+      <button class="btn-save" onclick="saveCharacter()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Breakdown Modal Overlay -->
+<div class="overlay" id="breakdownOverlay" onclick="handleOverlayClick(event,'breakdownOverlay')">
+  <div class="breakdown-modal">
+    <div class="breakdown-header">
+      <span class="breakdown-title-text" id="breakdownHeading">Scene Breakdown</span>
+      <button class="btn-close" onclick="closeOverlay('breakdownOverlay')">✕</button>
+    </div>
+    <div class="breakdown-body" id="breakdownBody"></div>
+  </div>
+</div>
+
+<!-- Confirm Delete Overlay -->
+<div class="overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <div class="confirm-msg" id="confirmMsg">Delete this scene?</div>
+    <div class="confirm-btns">
+      <button class="btn-confirm-yes" id="confirmYes">Delete</button>
+      <button class="btn-confirm-no" onclick="closeOverlay('confirmOverlay')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI Help Overlay -->
+<div class="overlay" id="aiOverlay" onclick="handleOverlayClick(event,'aiOverlay')">
+  <div class="ai-modal">
+    <div class="ai-modal-header">
+      <div>
+        <div class="ai-modal-title" id="aiSceneLabel">Scene idea generator</div>
+        <div class="ai-modal-subtitle">AI assistance</div>
+      </div>
+      <button class="btn-close" onclick="closeOverlay('aiOverlay')">✕</button>
+    </div>
+    <div class="ai-modal-body">
+      <div class="ai-prompt-label">What kind of help do you need?</div>
+      <div class="ai-prompt-select">
+        <button class="ai-type-btn selected" onclick="selectAiType(this,'idea')">Scene idea</button>
+        <button class="ai-type-btn" onclick="selectAiType(this,'dialogue')">Dialogue spark</button>
+        <button class="ai-type-btn" onclick="selectAiType(this,'conflict')">Conflict / tension</button>
+        <button class="ai-type-btn" onclick="selectAiType(this,'visual')">Visual direction</button>
+        <button class="ai-type-btn" onclick="selectAiType(this,'alternative')">Alternative take</button>
+      </div>
+      <div class="ai-prompt-label">Additional context (optional)</div>
+      <textarea class="ai-context-field" id="aiContextField" rows="3" placeholder="e.g. tone should be dreamlike, Marko is exhausted, we need a moment of stillness before the confrontation..."></textarea>
+    </div>
+    <div class="ai-thinking" id="aiThinking">
+      <div class="ai-dot"></div><div class="ai-dot"></div><div class="ai-dot"></div>
+      <span>thinking...</span>
+    </div>
+    <div class="ai-result" id="aiResult"></div>
+    <div class="ai-result-actions" id="aiResultActions">
+      <button class="btn-use-idea" onclick="useAiIdea()">Add to scene notes</button>
+      <button class="btn-regen" onclick="runAi()">Regenerate</button>
+    </div>
+    <div class="ai-modal-footer">
+      <span style="font-size:9px;color:var(--gray-mid);letter-spacing:0.06em;">Powered by Claude</span>
+      <button class="btn-save" onclick="runAi()">Generate</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+
+let state = {
+  acts: [
+    {
+      id: 'act1', label: 'Act I — The Call',
+      scenes: [
+        { id: 's1', title: "The Shepherd's Dream", meta: "EXT / Dawn", status: 'draft',
+          excerpt: "Mist clings to the stone. MARKO stands at the cliff's edge, staring into the gorge below. He whispers a name.",
+          script: "EXT. MARKO'S TOWERS — DAWN.\n\nMist clings to the stone towers like grief.\n\nMARKO (30s, lean, eyes that have seen too much and understood too little) stands at the cliff's edge. Below, the gorge swallows sound.\n\nHe whispers a name. We do not hear it.\n\nA bird rises from the rock face — impossibly white — and is gone.\n\nMARKO\n(to himself)\nNot yet.\n\nHe turns. Walks back toward his horse. Does not look back.",
+          chars: 'MARKO', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Marko's Towers cliff face", time: "Dawn, pre-sunrise", chars: "Marko", props: "Horse (off-screen), water skin", notes: "Key establishing shot — towers must feel ancient, not decorative", ref: "" }
+        },
+        { id: 's2', title: "The Old Woman at the Well", meta: "INT / Morning", status: 'review',
+          excerpt: "MARKO encounters BABA YELA drawing water. She speaks of the spirit that lives in the towers.",
+          script: "INT. VILLAGE — MORNING.\n\nBaba Yela works the well handle with patient, practised effort.\n\nMARKO approaches, water skin in hand.\n\nBABA YELA\nYou're going up there.\n\nIt isn't a question.\n\nMARKO\nI need to.\n\nBABA YELA\n(not looking at him)\nThey all need to. That's the first sign you shouldn't.",
+          chars: 'MARKO, BABA YELA', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Village square / communal well", time: "Morning", chars: "Marko, Baba Yela", props: "Well, water skin, bucket", notes: "Intimate two-hander. Baba Yela never looks at Marko directly.", ref: "" }
+        },
+        { id: 's3', title: "Departure at Dusk", meta: "EXT / Dusk", status: 'locked',
+          excerpt: "Marko mounts his horse. The village watches in silence. His mother does not come out.",
+          script: "EXT. ROAD — DUSK.\n\nMarko mounts. The village watches in silence.\n\nHis mother's door stays closed.\n\nHe doesn't wait for it to open.",
+          chars: 'MARKO, VILLAGE', notes: 'Mother door must be visible in frame', images: [null, null, null, null],
+          breakdown: { location: "Village road, outskirts", time: "Dusk", chars: "Marko, villagers (BG)", props: "Horse, saddle pack", notes: "Mother's door visible but shut — no dialogue needed", ref: "" }
+        }
+      ]
+    },
+    {
+      id: 'act2', label: 'Act II — The Ascent',
+      scenes: [
+        { id: 's4', title: "Voices in the Stone", meta: "EXT / Night", status: 'draft',
+          excerpt: "Marko climbs. The stone breathes. He hears his name spoken from inside the rock — in a voice he recognises.",
+          script: "EXT. TOWERS — NIGHT.\n\nThe towers are enormous up close. Older than the word for old.\n\nMarko places a hand on the stone. Pulls it back.\n\nThe stone is warm.\n\nA VOICE (his own, but not)\n(from inside the rock)\nMarko.\n\nHe does not run.",
+          chars: 'MARKO, THE VOICE', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Base of towers, exterior", time: "Night, moonlit", chars: "Marko", props: "Torch (optional)", notes: "Sound design critical — the Voice must feel internal not external", ref: "" }
+        },
+        { id: 's5', title: "The Bargain", meta: "INT / Timeless", status: 'draft',
+          excerpt: "A fire burns with no fuel. A FIGURE sits across from it. It offers Marko what he wants — in exchange for what he has not yet understood he carries.",
+          script: "INT. CAVE WITHIN TOWER — TIMELESS.\n\nFire. No source. No smoke.\n\nTHE FIGURE sits across it. We never see its face clearly — the light always wrong, always shifting.\n\nTHE FIGURE\nYou came for your brother.\n\nMARKO\nYes.\n\nTHE FIGURE\nHe isn't here.\n\nA long silence.\n\nTHE FIGURE (CONT'D)\nBut something of yours is.",
+          chars: 'MARKO, THE FIGURE', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Cave interior, within towers", time: "Timeless / suspended", chars: "Marko, The Figure", props: "Fire (practical if possible)", notes: "The Figure's face must never be clearly lit — work with DoP on this", ref: "" }
+        }
+      ]
+    },
+    {
+      id: 'act3', label: 'Act III — The Crisis',
+      scenes: [
+        { id: 's6', title: "What Was Left", meta: "INT / Unknown", status: 'draft',
+          excerpt: "Marko discovers what the Figure meant. Something has been taken — or given. He cannot tell which.",
+          script: "INT. CAVE — CONTINUOUS.\n\nMarko reaches for his chest. Breathes.\n\nSomething is missing. Or something is added. He cannot name it.\n\nHe stands. The fire goes out the moment he does.\n\nDark.\n\nThen: a crack of light from the cave mouth.",
+          chars: 'MARKO', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Cave interior", time: "Continuous", chars: "Marko", props: "None", notes: "The silence here must be held long enough to be uncomfortable", ref: "" }
+        }
+      ]
+    },
+    {
+      id: 'act4', label: 'Act IV — Return',
+      scenes: [
+        { id: 's7', title: "The Road Home", meta: "EXT / Dawn", status: 'draft',
+          excerpt: "Marko descends. His horse is gone. He walks. Something is different about the way light falls on things.",
+          script: "EXT. MOUNTAIN PATH — DAWN.\n\nMarko descends alone. His horse is gone.\n\nHe walks.\n\nLight falls differently on things now. The grass is the same grass. The stones are the same stones.\n\nHe is not the same man.",
+          chars: 'MARKO', notes: '', images: [null, null, null, null],
+          breakdown: { location: "Mountain path descent", time: "Dawn", chars: "Marko", props: "None — he has lost everything", notes: "Long lens, slow pace. Let the landscape carry the weight.", ref: "" }
+        }
+      ]
+    }
+  ],
+  characters: [
+    { id: 'c1', name: 'Marko', initials: 'M', role: 'Protagonist', age: 'Early 30s', appearance: 'Lean, weathered. Moves quietly. His hands are always slightly restless — old habit from working with animals.', arc: 'A man who mistakes persistence for strength. The towers show him the difference.', first: 'Scene 01', scenes: '01, 02, 03, 04, 05, 06, 07' },
+    { id: 'c2', name: 'Baba Yela', initials: 'BY', role: 'Threshold guardian', age: 'Indeterminate — 70s or older', appearance: 'Small, unhurried. Her eyes are younger than her face. She is always working when you find her — never idle.', arc: 'She has seen many go up. She counts who returns. She does not lie, but she does not explain.', first: 'Scene 02', scenes: '02' },
+    { id: 'c3', name: 'The Figure', initials: 'F', role: 'Antagonist / Mirror', age: 'Unknown', appearance: 'The light is always slightly wrong when The Figure is present. Face never fully visible.', arc: 'Not evil — something older than evil. It offers what is wanted, not what is needed.', first: 'Scene 05', scenes: '05' },
+    { id: 'c4', name: 'The Voice', initials: 'V', role: 'Supernatural force', age: 'Unknown', appearance: 'Never seen. Heard only. Speaks in Marko\'s own voice.', arc: 'A herald, not an agent. It announces the threshold. It does not cross with you.', first: 'Scene 04', scenes: '04' }
+  ]
+};
+
+let sidebarOpen = false;
+let currentSceneId = null;
+let currentCharId = null;
+let currentBreakdownId = null;
+let pendingDelete = null;
+let sceneCounter = 8;
+let actCounter = 5;
+let charCounter = 5;
+
+// ── UTILS ──────────────────────────────────────────────────────────────────────
+
+function findScene(id) {
+  for (const act of state.acts) {
+    const s = act.scenes.find(sc => sc.id === id);
+    if (s) return { scene: s, act };
+  }
+  return null;
+}
+
+function getInitials(name) {
+  return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2);
+}
+
+function statusTag(status) {
+  const map = { draft: 'tag-draft', review: 'tag-review', locked: 'tag-locked' };
+  const labels = { draft: 'Draft', review: 'In Review', locked: 'Locked' };
+  return `<span class="tag ${map[status]}">${labels[status]}</span>`;
+}
+
+// ── RENDER ──────────────────────────────────────────────────────────────────────
+
+function render() {
+  renderBoard();
+  renderCharSidebar();
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  state.acts.forEach(act => {
+    const col = document.createElement('div');
+    col.className = 'act-col';
+    col.dataset.actId = act.id;
+    col.innerHTML = `
+      <div class="act-header">
+        <span class="act-label" contenteditable="true" data-placeholder="Act name..." onblur="saveActLabel(this,'${act.id}')">${act.label}</span>
+        <div class="act-header-right">
+          <span class="act-count">${act.scenes.length}</span>
+          <button class="btn-del-act" title="Delete act" onclick="confirmDeleteAct('${act.id}')">✕</button>
+        </div>
+      </div>
+    `;
+    act.scenes.forEach(sc => {
+      const card = document.createElement('div');
+      card.className = 'scene-card';
+      card.draggable = true;
+      card.dataset.sceneId = sc.id;
+      card.innerHTML = `
+        <button class="btn-del-scene" title="Delete scene">✕</button>
+        <div class="scene-num">Scene ${String(state.acts.flatMap(a=>a.scenes).indexOf(sc)+1).padStart(2,'0')}</div>
+        <div class="scene-title-card">${sc.title}</div>
+        <div class="scene-excerpt">${sc.excerpt}</div>
+        <div class="scene-tags">
+          <span class="tag tag-loc">${sc.meta}</span>
+          ${statusTag(sc.status)}
+        </div>
+        <div class="scene-footer">
+          <span class="scene-chars-label">${sc.chars}</span>
+          <div class="footer-btns">
+            <button class="btn-ai">AI help</button>
+            <button class="btn-breakdown">Breakdown ›</button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.btn-del-scene').addEventListener('click', e => { e.stopPropagation(); confirmDeleteScene(sc.id); });
+      card.querySelector('.btn-breakdown').addEventListener('click', e => { e.stopPropagation(); openBreakdown(sc.id); });
+      card.querySelector('.btn-ai').addEventListener('click', e => { e.stopPropagation(); openAiHelp(sc.id); });
+      card.addEventListener('click', () => openScene(sc.id));
+      card.addEventListener('dragstart', e => { e.dataTransfer.setData('sceneId', sc.id); card.classList.add('dragging'); });
+      card.addEventListener('dragend', () => { card.classList.remove('dragging'); clearDropIndicators(); });
+      card.addEventListener('dragover', e => {
+        e.preventDefault();
+        clearDropIndicators();
+        const rect = card.getBoundingClientRect();
+        if (e.clientY < rect.top + rect.height / 2) card.classList.add('drop-above');
+        else card.classList.add('drop-below');
+      });
+      card.addEventListener('dragleave', () => clearDropIndicators());
+      card.addEventListener('drop', e => {
+        e.preventDefault();
+        const fromId = e.dataTransfer.getData('sceneId');
+        clearDropIndicators();
+        if (fromId === sc.id) return;
+        const rect = card.getBoundingClientRect();
+        const above = e.clientY < rect.top + rect.height / 2;
+        moveScene(fromId, act.id, sc.id, above);
+      });
+      col.appendChild(card);
+    });
+    col.addEventListener('dragover', e => {
+      e.preventDefault();
+      const overCard = e.target.closest('.scene-card');
+      if (!overCard) col.classList.add('drop-target');
+    });
+    col.addEventListener('dragleave', e => {
+      if (!col.contains(e.relatedTarget)) col.classList.remove('drop-target');
+    });
+    col.addEventListener('drop', e => {
+      e.preventDefault();
+      col.classList.remove('drop-target');
+      clearDropIndicators();
+      const fromId = e.dataTransfer.getData('sceneId');
+      if (!fromId) return;
+      const overCard = e.target.closest('.scene-card');
+      if (!overCard) moveScene(fromId, act.id, null, false);
+    });
+    const addBtn = document.createElement('div');
+    addBtn.className = 'add-scene';
+    addBtn.textContent = '+ scene';
+    addBtn.addEventListener('click', () => addScene(act.id));
+    col.appendChild(addBtn);
+    board.appendChild(col);
+  });
+}
+
+function renderCharSidebar() {
+  const list = document.getElementById('charList');
+  list.innerHTML = '';
+  state.characters.forEach(ch => {
+    const item = document.createElement('div');
+    item.className = 'char-item';
+    item.innerHTML = `
+      <div class="char-avatar">${ch.initials}</div>
+      <div class="char-info">
+        <div class="char-name-list">${ch.name}</div>
+        <div class="char-role-list">${ch.role}</div>
+      </div>
+    `;
+    item.addEventListener('click', () => openChar(ch.id));
+    list.appendChild(item);
+  });
+}
+
+// ── SIDEBAR ──────────────────────────────────────────────────────────────────────
+
+function toggleSidebar() {
+  sidebarOpen = !sidebarOpen;
+  document.getElementById('sidebar').classList.toggle('open', sidebarOpen);
+}
+
+// ── OVERLAYS ──────────────────────────────────────────────────────────────────────
+
+function handleOverlayClick(e, id) {
+  if (e.target === document.getElementById(id)) closeOverlay(id);
+}
+function closeOverlay(id) { document.getElementById(id).classList.remove('open'); }
+function openOverlay(id) { document.getElementById(id).classList.add('open'); }
+
+// ── SCENE EDITOR ──────────────────────────────────────────────────────────────────────
+
+function openScene(id) {
+  currentSceneId = id;
+  const { scene } = findScene(id);
+  document.getElementById('editorTitle').textContent = scene.title;
+  document.getElementById('editorMeta').textContent = scene.meta;
+  document.getElementById('scriptArea').textContent = scene.script;
+  document.getElementById('editorNotes').textContent = scene.notes;
+  // status buttons
+  document.querySelectorAll('.status-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.s-${scene.status}`).classList.add('active');
+  // storyboard
+  renderBoardGrid(scene.images);
+  openOverlay('sceneOverlay');
+}
+
+function renderBoardGrid(images) {
+  const grid = document.getElementById('boardGrid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'board-slot';
+    slot.dataset.idx = i;
+    if (images[i]) {
+      const img = document.createElement('img');
+      img.src = images[i];
+      const rm = document.createElement('button');
+      rm.className = 'remove-img';
+      rm.textContent = '✕';
+      rm.addEventListener('click', e => { e.stopPropagation(); clearSlot(i); });
+      slot.appendChild(img);
+      slot.appendChild(rm);
+    } else {
+      slot.innerHTML = `<span class="slot-plus">+ panel</span><input type="file" accept="image/*">`;
+      slot.querySelector('input').addEventListener('change', e => loadImage(e, i));
+      slot.addEventListener('click', () => slot.querySelector('input').click());
+    }
+    grid.appendChild(slot);
+  }
+}
+
+function loadImage(e, idx) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const { scene } = findScene(currentSceneId);
+    while (scene.images.length <= idx) scene.images.push(null);
+    scene.images[idx] = ev.target.result;
+    renderBoardGrid(scene.images);
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearSlot(idx) {
+  const { scene } = findScene(currentSceneId);
+  scene.images[idx] = null;
+  renderBoardGrid(scene.images);
+}
+
+function setStatus(s) {
+  document.querySelectorAll('.status-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.s-${s}`).classList.add('active');
+}
+
+function getStatus() {
+  const active = document.querySelector('.status-btn.active');
+  if (!active) return 'draft';
+  if (active.classList.contains('s-review')) return 'review';
+  if (active.classList.contains('s-locked')) return 'locked';
+  return 'draft';
+}
+
+function saveScene() {
+  const { scene } = findScene(currentSceneId);
+  scene.title = document.getElementById('editorTitle').textContent.trim() || scene.title;
+  scene.meta = document.getElementById('editorMeta').textContent.trim() || scene.meta;
+  scene.script = document.getElementById('scriptArea').textContent;
+  scene.notes = document.getElementById('editorNotes').textContent.trim();
+  scene.status = getStatus();
+  scene.excerpt = scene.script.replace(/\n/g,' ').slice(0,120);
+  closeOverlay('sceneOverlay');
+  render();
+}
+
+// ── CHARACTERS ──────────────────────────────────────────────────────────────────────
+
+function openChar(id) {
+  currentCharId = id;
+  const ch = state.characters.find(c => c.id === id);
+  document.getElementById('charModalName').textContent = ch.name;
+  document.getElementById('charModalRole').textContent = ch.role;
+  document.getElementById('charModalAge').textContent = ch.age;
+  document.getElementById('charModalAppearance').textContent = ch.appearance;
+  document.getElementById('charModalArc').textContent = ch.arc;
+  document.getElementById('charModalFirst').textContent = ch.first;
+  document.getElementById('charModalScenes').textContent = ch.scenes;
+  openOverlay('charOverlay');
+}
+
+function saveCharacter() {
+  const ch = state.characters.find(c => c.id === currentCharId);
+  ch.name = document.getElementById('charModalName').textContent.trim() || ch.name;
+  ch.initials = getInitials(ch.name);
+  ch.role = document.getElementById('charModalRole').textContent.trim();
+  ch.age = document.getElementById('charModalAge').textContent.trim();
+  ch.appearance = document.getElementById('charModalAppearance').textContent.trim();
+  ch.arc = document.getElementById('charModalArc').textContent.trim();
+  ch.first = document.getElementById('charModalFirst').textContent.trim();
+  ch.scenes = document.getElementById('charModalScenes').textContent.trim();
+  closeOverlay('charOverlay');
+  render();
+}
+
+function addCharacter() {
+  const id = 'c' + charCounter++;
+  state.characters.push({ id, name: 'New Character', initials: 'NC', role: 'Role', age: '', appearance: '', arc: '', first: '', scenes: '' });
+  render();
+  openChar(id);
+}
+
+function deleteCharacter() {
+  closeOverlay('charOverlay');
+  pendingDelete = { type: 'char', id: currentCharId };
+  const ch = state.characters.find(c => c.id === currentCharId);
+  document.getElementById('confirmMsg').textContent = `Delete "${ch.name}"?`;
+  document.getElementById('confirmYes').onclick = () => {
+    state.characters = state.characters.filter(c => c.id !== pendingDelete.id);
+    closeOverlay('confirmOverlay');
+    render();
+  };
+  openOverlay('confirmOverlay');
+}
+
+// ── BREAKDOWN ──────────────────────────────────────────────────────────────────────
+
+function openBreakdown(id) {
+  currentBreakdownId = id;
+  const { scene } = findScene(id);
+  const b = scene.breakdown;
+  document.getElementById('breakdownHeading').textContent = scene.title;
+  document.getElementById('breakdownBody').innerHTML = `
+    ${bdRow('Location', b.location)}
+    ${bdRow('Time', b.time)}
+    ${bdRow('Characters', b.chars)}
+    ${bdRow('Props', b.props)}
+    ${bdRow('Notes', b.notes)}
+    <div class="bd-row">
+      <div class="bd-key">Reference</div>
+      <div class="bd-val" contenteditable="true" data-field="ref" data-placeholder="Paste image or video URL...">${b.ref}</div>
+    </div>
+    <div style="padding:10px 14px;border-top:1px solid rgba(15,15,15,0.18);display:flex;justify-content:flex-end;">
+      <button class="btn-save" onclick="saveBreakdown()">Save breakdown</button>
+    </div>
+  `;
+  openOverlay('breakdownOverlay');
+}
+
+function bdRow(key, val) {
+  return `<div class="bd-row"><div class="bd-key">${key}</div><div class="bd-val" contenteditable="true" data-field="${key.toLowerCase()}" data-placeholder="${key}...">${val}</div></div>`;
+}
+
+function saveBreakdown() {
+  const { scene } = findScene(currentBreakdownId);
+  const b = scene.breakdown;
+  document.querySelectorAll('#breakdownBody [contenteditable]').forEach(el => {
+    const f = el.dataset.field;
+    if (f) b[f] = el.textContent.trim();
+  });
+  closeOverlay('breakdownOverlay');
+}
+
+// ── ACTS / SCENES ──────────────────────────────────────────────────────────────────────
+
+function saveActLabel(el, actId) {
+  const act = state.acts.find(a => a.id === actId);
+  if (act) act.label = el.textContent.trim() || act.label;
+  // re-render count
+  renderBoard();
+}
+
+function addAct() {
+  const id = 'act' + actCounter++;
+  state.acts.push({ id, label: 'Act ' + actCounter, scenes: [] });
+  render();
+}
+
+function addScene(actId) {
+  const id = 's' + sceneCounter++;
+  const act = state.acts.find(a => a.id === actId);
+  act.scenes.push({
+    id, title: 'New Scene', meta: 'EXT / Day', status: 'draft',
+    excerpt: 'Click to write your scene...',
+    script: '', chars: '', notes: '', images: [null, null, null, null, null, null],
+    breakdown: { location: '', time: '', chars: '', props: '', notes: '', ref: '' }
+  });
+  render();
+  openScene(id);
+}
+
+function clearDropIndicators() {
+  document.querySelectorAll('.drop-above, .drop-below').forEach(el => { el.classList.remove('drop-above', 'drop-below'); });
+  document.querySelectorAll('.drop-target').forEach(el => el.classList.remove('drop-target'));
+}
+
+function moveScene(sceneId, toActId, relativeSceneId, above) {
+  let movedScene = null;
+  state.acts.forEach(act => {
+    const idx = act.scenes.findIndex(s => s.id === sceneId);
+    if (idx !== -1) { movedScene = act.scenes.splice(idx, 1)[0]; }
+  });
+  if (!movedScene) return;
+  const toAct = state.acts.find(a => a.id === toActId);
+  if (relativeSceneId) {
+    const idx = toAct.scenes.findIndex(s => s.id === relativeSceneId);
+    toAct.scenes.splice(above ? idx : idx + 1, 0, movedScene);
+  } else {
+    toAct.scenes.push(movedScene);
+  }
+  render();
+}
+
+function confirmDeleteScene(sceneId) {
+  const { scene } = findScene(sceneId);
+  document.getElementById('confirmMsg').textContent = `Delete "${scene.title}"?`;
+  document.getElementById('confirmYes').onclick = () => {
+    state.acts.forEach(act => {
+      act.scenes = act.scenes.filter(s => s.id !== sceneId);
+    });
+    closeOverlay('confirmOverlay');
+    render();
+  };
+  openOverlay('confirmOverlay');
+}
+
+function confirmDeleteAct(actId) {
+  const act = state.acts.find(a => a.id === actId);
+  const label = act ? act.label : 'this act';
+  const sceneCount = act ? act.scenes.length : 0;
+  document.getElementById('confirmMsg').textContent = sceneCount > 0
+    ? `Delete "${label}" and its ${sceneCount} scene${sceneCount !== 1 ? 's' : ''}?`
+    : `Delete "${label}"?`;
+  document.getElementById('confirmYes').onclick = () => {
+    state.acts = state.acts.filter(a => a.id !== actId);
+    closeOverlay('confirmOverlay');
+    render();
+  };
+  openOverlay('confirmOverlay');
+}
+
+// ── AI HELP ──────────────────────────────────────────────────────────────────────
+
+let currentAiSceneId = null;
+let currentAiType = 'idea';
+let lastAiResult = '';
+
+const aiTypeLabels = {
+  idea: 'scene idea',
+  dialogue: 'dialogue spark',
+  conflict: 'conflict / tension angle',
+  visual: 'visual direction',
+  alternative: 'alternative take'
+};
+
+function selectAiType(btn, type) {
+  document.querySelectorAll('.ai-type-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  currentAiType = type;
+}
+
+function openAiHelp(sceneId) {
+  currentAiSceneId = sceneId;
+  const { scene } = findScene(sceneId);
+  document.getElementById('aiSceneLabel').textContent = scene.title;
+  document.getElementById('aiContextField').value = '';
+  document.getElementById('aiResult').textContent = '';
+  document.getElementById('aiResult').classList.remove('visible');
+  document.getElementById('aiResultActions').classList.remove('visible');
+  document.getElementById('aiThinking').classList.remove('visible');
+  // reset type selection
+  document.querySelectorAll('.ai-type-btn').forEach(b => b.classList.remove('selected'));
+  document.querySelector('.ai-type-btn').classList.add('selected');
+  currentAiType = 'idea';
+  openOverlay('aiOverlay');
+}
+
+async function runAi() {
+  const { scene, act } = findScene(currentAiSceneId);
+  const extraContext = document.getElementById('aiContextField').value.trim();
+
+  document.getElementById('aiResult').classList.remove('visible');
+  document.getElementById('aiResultActions').classList.remove('visible');
+  document.getElementById('aiThinking').classList.add('visible');
+  document.querySelector('#aiOverlay .btn-save').disabled = true;
+
+  const typeLabel = aiTypeLabels[currentAiType] || 'scene idea';
+
+  const systemPrompt = `You are a dramaturg and script consultant helping develop a 20-minute animated short rooted in Macedonian folklore, set at Marko's Towers. The tone is poetic, mythological, and grounded in nature. The storytelling style is slow cinema — images over dialogue, atmosphere over plot. Give concise, evocative suggestions (3–5 sentences max) that match this world. Never be generic. Always be specific to the scene's details.`;
+
+  const userPrompt = `The film is an animated short rooted in Macedonian folklore, set at Marko's Towers.
+
+Act: ${act.label}
+Scene title: ${scene.title}
+Location / time: ${scene.meta}
+Characters: ${scene.chars || 'not specified'}
+Current script excerpt: ${scene.script ? scene.script.slice(0, 300) : '(empty — this scene is not yet written)'}
+${extraContext ? `\nAdditional context from the writer: ${extraContext}` : ''}
+
+Please give me a ${typeLabel} for this scene. Be specific, atmospheric, and faithful to the folkloric tone of the project. Keep it to 3–5 sentences.`;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }]
+      })
+    });
+    const data = await response.json();
+    const text = data.content?.find(b => b.type === 'text')?.text || 'No response received.';
+    lastAiResult = text;
+    document.getElementById('aiResult').textContent = text;
+    document.getElementById('aiResult').classList.add('visible');
+    document.getElementById('aiResultActions').classList.add('visible');
+  } catch (err) {
+    document.getElementById('aiResult').textContent = 'Something went wrong. Please try again.';
+    document.getElementById('aiResult').classList.add('visible');
+  }
+
+  document.getElementById('aiThinking').classList.remove('visible');
+  document.querySelector('#aiOverlay .btn-save').disabled = false;
+}
+
+function useAiIdea() {
+  if (!lastAiResult || !currentAiSceneId) return;
+  const { scene } = findScene(currentAiSceneId);
+  scene.notes = scene.notes ? scene.notes + '\n\n[AI] ' + lastAiResult : '[AI] ' + lastAiResult;
+  closeOverlay('aiOverlay');
+  // if scene editor is open for this scene, refresh notes field
+  if (currentSceneId === currentAiSceneId) {
+    document.getElementById('editorNotes').textContent = scene.notes;
+  }
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+
+render();
+</script>
+</body>
+</html>
